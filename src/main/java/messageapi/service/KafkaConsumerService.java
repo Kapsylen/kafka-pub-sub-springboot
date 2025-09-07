@@ -1,17 +1,22 @@
 package messageapi.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
 @Service
 public class KafkaConsumerService {
+    private static final Logger LOG = LoggerFactory.getLogger(KafkaConsumerService.class);
 
-    @Value("${kafka.topic}")
-    private String topic;
+    @Value("${kafka.user.name}")
+    private String name;
 
-    @KafkaListener(topics = "my_topic", groupId = "group_id")
+    private final String topic = "my-topic";
+
+    @KafkaListener(topics = topic, groupId = "group_id")
     public void consume(String message) {
-        System.out.println("Message received: " + message);
+       LOG.info("Received message from: {}: {}", name, message);
     }
 }
