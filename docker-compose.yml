@@ -44,9 +44,6 @@ services:
       - "8080:8080"
     environment:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SPRING_DATASOURCE_URL: jdbc:postgresql://consumer-db:5432/consumer-db
-      SPRING_DATASOURCE_USERNAME: consumer-user
-      SPRING_DATASOURCE_PASSWORD: consumer-password
     depends_on:
       - kafka
   
