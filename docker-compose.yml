@@ -1,41 +1,27 @@
 services:
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.3.1
-    container_name: zookeeper
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-    ports:
-      - "2181:2181"
-
   kafka:
-    image: confluentinc/cp-kafka:7.3.1
+    image: confluentinc/cp-kafka:latest
     container_name: kafka
-    depends_on:
-      - zookeeper
+    networks:
+      - kafka-network
     ports:
       - "9092:9092"
+      - "29092:29092"
     environment:
       KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://kafka:29093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-  
-  producer-api:
-    build:
-      context: ./producer-api
-      dockerfile: Dockerfile
-    ports:
-      - "8080:8080"
-    networks:
-      - app-network
-    healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8080/actuator/health" ]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+      CLUSTER_ID: 'XxhijKJ0oSK42IgaV_gpcA'
 
-  consumer-db:
+  
+  postgres:
     image: postgres:16-alpine
     ports:
       - "5432:5432"
@@ -46,36 +32,43 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     networks:
-      - app-network
-    healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - kafka-network
+  
+  producer-api:
+    build:
+      context: ./producer-api
+    container_name: producer-api
+    networks:
+      - kafka-network
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://consumer-db:5432/consumer-db
+      SPRING_DATASOURCE_USERNAME: consumer-user
+      SPRING_DATASOURCE_PASSWORD: consumer-password
+    depends_on:
+      - kafka
   
   consumer-api:
     build:
       context: ./consumer-api
-      dockerfile: Dockerfile
+    container_name: consumer-api
+    networks:
+      - kafka-network
     ports:
       - "8181:8181"
     environment:
-      - SPRING_PROFILES_ACTIVE=docker
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/consumer_db
-      - SPRING_DATASOURCE_USERNAME=consumer-user
-      - SPRING_DATASOURCE_PASSWORD=consumer-password
-      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/consumer-db
+      SPRING_DATASOURCE_USERNAME: consumer-user
+      SPRING_DATASOURCE_PASSWORD: consumer-password
     depends_on:
-      - consumer-db
-    networks:
-      - app-network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8181/actuator/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+      - kafka
+      - postgres
+
 networks:
-  app-network:
+  kafka-network:
     driver: bridge
 
 volumes:
